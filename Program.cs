@@ -855,13 +855,15 @@ internal sealed class FloatingTalkForm : Form
     {
         base.OnMouseDown(e);
 
+        if (_pressed) return;
+
         _mousePressScreenPos = Cursor.Position;
         _formStartPos = Location;
         _hasDraggedAway = false;
         _isMouseDown = true;
         Capture = true;
 
-        if (e.Button == MouseButtons.Left && !_pressed)
+        if (e.Button == MouseButtons.Left)
         {
             // 启动防抖计时器，等待判断是拖动还是真按住说话，绝不提前弹出主界面！
             _holdCheckTimer.Start();
@@ -872,24 +874,19 @@ internal sealed class FloatingTalkForm : Form
     {
         base.OnMouseMove(e);
 
-        if (!_isMouseDown) return;
+        // 一旦已进入按住说话状态，忽略鼠标晃动，避免手抖误判为拖动而打断语音输入
+        if (!_isMouseDown || _pressed) return;
 
         var cur = Cursor.Position;
         var dx = cur.X - _mousePressScreenPos.X;
         var dy = cur.Y - _mousePressScreenPos.Y;
 
-        // 只要位移超过 5 像素，立即锁定为拖动模式！
-        if (!_hasDraggedAway && (Math.Abs(dx) > 5 || Math.Abs(dy) > 5))
+        // 只有在进入录音前位移超过阈值，才锁定为拖动模式（同时支持右键随时拖拽）
+        const int dragThresholdPx = 10;
+        if (!_hasDraggedAway && (Math.Abs(dx) > dragThresholdPx || Math.Abs(dy) > dragThresholdPx))
         {
             _hasDraggedAway = true;
             _holdCheckTimer.Stop(); // 彻底掐死说话触发，绝不惊动主界面！
-
-            if (_pressed)
-            {
-                _pressed = false;
-                _releasePollTimer.Stop();
-                _onStop();
-            }
         }
 
         if (_hasDraggedAway)
